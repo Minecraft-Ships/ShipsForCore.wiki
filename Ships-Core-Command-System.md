@@ -146,3 +146,26 @@ new ExactArgument (String id, boolean caseSensitive, String... toMatch);
 The exact argument is used to seperate out your command from another command. If any of the `toMatch` values is typed as the argument then it passes (if created using the id only, this means that its not case sensitive and the to match is the id itself). 
 
 The parsed value is the string that was used to pass the argument with the suggestions being the `toMatch`. 
+
+#### Block Type Arguments
+
+The Block Type argument has 3 different types of arguments depending on your use case. 
+
+If you just want a single block type then its very simple. 
+
+```java
+ new BlockTypeArgument(String id);
+```
+
+However if your wanting multiple block types, then we would recommend BlockTypesArgument as this combines both the single BlockType argument (only for multiple entries) and block groups (which is below). 
+
+```java
+    new BlockTypesArgument(String id);
+```
+
+In Bukkit there are groups of materials, this is not actually part of Minecraft code, its just something Bukkit has added as they have the benefit of knowing all the materials. As Ships Core is designed for vanilla Minecraft but can run on a Forge server some blocks have been grouped together. We have allowed for implementation groups to be received too. To get a block group in command argument is very simple. It only accepts a single Block Group so it can be combined with the Remaining Arguments argument for multiple. 
+
+```java
+    new BlockGroupArgument(String id)
+```
+
