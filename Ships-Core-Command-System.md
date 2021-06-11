@@ -21,12 +21,12 @@ In this example we use the example of parsing a Integer.
 When implementing the command argument you will get a function similar to the following. 
 
 ```java
-public Map<T, Integer> parse(CommandContext command, CommandArgumentContext<T> argumentContext) {
+public CommandArgumentResult<T> parse(CommandContext command, CommandArgumentContext<T> argumentContext) {
     
 }
 ```
 
-The return type is a `Map<T, Integer>` with the key being the object with the Integer being how many words you have used. 
+The return type is a `CommandArgumentResult<T>`. CommandArgumentResult stores both the next position within the argument as well as the result of the argment. This can be created using the typical ``new CommandArgumentResult(position, result)`` however to save you finding out the position every time, there are some helper methods to make your programming quicker. ``CommandArgumentResult.from(argumentContext, result)`` which assumes that you only used one argument space within the user input. ``CommandArgumentResult.from(argumentContext, int plusBy, result)`` is if you used more then one argument (or none) and need to specify. The ArgumentContext is that which is given to you as the 2nd parameter within the suggest as well as the parse. 
 
 For the mean time, we will keep the value at 1 as we are only handling a single word (or in this case number). 
 
@@ -37,11 +37,11 @@ The CommandContext is all known information about the command including the resu
 CommandArgumentContext<T> is all known information about the argument you are attempting to handle. 
 
 ```java
-public Map<T, Integer> parse(CommandContext command, CommandArgumentContext<T> argumentContext) { 
+public CommandArgumentResult<Integer> parse(CommandContext command, CommandArgumentContext<Integer> argumentContext) { 
 
     String word = context.getCommand()[argument.getFirstArgument()];
     try{
-        return new AbstractMap.SimpleImmutableEntry<>(Integer.parseInt(word), 1);
+        return CommandArgumentResult.from(argumentContext, Integer.parseInt(word));
     }catch (NumberFormatException e){
         throw new IOException("'" + word + "' is not a number");
     }
@@ -60,7 +60,7 @@ Before writing your implementation of suggestions, please note that if two comma
 
 
 ```java
-public List<String> suggest(CommandContext context, CommandArgumentContext<T>) {
+public List<String> suggest(CommandContext context, CommandArgumentContext<T> argument) {
 }
 ```
 
@@ -71,8 +71,8 @@ If you know that you can not suggest anything then return a `Collections.emptyLi
 In the following example, I will be using the example of a boolean state and therefore the only acceptable arguments is either `true` or `false` and therefore we should suggest these. 
 
 ```java
-public List<String> suggest(CommandContext context, CommandArgumentContext<Boolean>) {
-    String word = context.getCommand()[argument.getFirstArgument()].toLowerCase();
+public List<String> suggest(CommandContext context, CommandArgumentContext<Boolean> argument) {
+    String word = argument.getFocusArgument().toLowerCase();
     List<String> suggestions = new ArrayList<>();
     if("true".startsWith(word)){
       suggestions.add("true");
@@ -92,7 +92,7 @@ Ships Core isn't mean and expects you to design multiple command arguments even 
 ### Integer argument 
 
 ```java
-new IntegerArgument(String id);
+new IntegerArgument (String id);
 ```
 
 The integer argument does not provide any suggestions, but simply converts a single word into a whole number. 
@@ -100,14 +100,14 @@ The integer argument does not provide any suggestions, but simply converts a sin
 #### Boolean Argument 
 
 ```java
-new BooleanArgument(String id);
+new BooleanArgument (String id);
 ```
 Simply converts a single argument into a Boolean and suggests true or false. 
 
 #### ENUM Argument 
 
 ```java
-new EnumArgument(String id, class<T extends Enum> class);
+new EnumArgument (String id, class<T extends Enum> class);
 ```
 
 Converts a single argument into a enum value with all entries within the enum being suggested. 
@@ -115,31 +115,95 @@ Converts a single argument into a enum value with all entries within the enum be
 #### Optional Argument
 
 ```java
-new OptionalArgument(CommandArgument<T> argument, T defaultValue);
+new OptionalArgument<> (CommandArgument<T> argument, T defaultValue);
+new OptionalArgument<> (CommandArgument<T> argument, BiFunction<CommandContext, CommandArgumentContext<T>, T> function)
 ```
 
 By default, all arguments must be satisfied within a command for it to be executed. The Optional argument is a exception to that rule whereby if the argument is not satisfied, it instead uses the default value as its parsed value. 
 
-####Remaining arguments 
+##### Example
+
+In this example, lets say we have a command whereby a player can have a trail for a specified time (in ticks), if no time is specified then it will default to 5 seconds (which is 100 ticks). 
 
 ```java
-new RemainingArguments(CommandArgument<T>... arguments);
-new RemainingArguments (Collection<CommandArgument<T>> arguments);
+new OptionalArgument<> (new IntegerArgument("time"), (commandContext, commandArgumentContext) -> 100);
+```
+
+Here you can see that we specified a integer argument which would attempt to get a number from the command sender, however if they didn't specify a time then the lamda would be used instead. Due to the fact in this example, the "default" value (that being the 100 ticks) is fixed and doesn't require any of the provided parameters nor does it need to be created dynamicly, we can shorten this example to the following. 
+
+```java
+new OptionalArgument<> (new IntegerArgument("time"), 100);
+```
+
+which is much quicker to write. 
+
+#### Remaining arguments 
+
+```java
+new RemainingArguments (String id, CommandArgument<T>... arguments);
+new RemainingArguments (String id, Collection<CommandArgument<T>> arguments);
 ```
 
 Remaining arguments parses every single word left by using any of the provided command arguments to parse the value. The limitation is that the parsed value must be the same in all arguments. 
 
+##### Example
+
+Lets say that we have a command where the user specifies a list of words that will be banned form the server, the list of words can be specified in a single command such as `/ban mose moses mosemister`
+
+We could get the list of words using a RemainingArgument like so
+
+```java
+new RemainingArguments<> ("words", new StringArgument(""))
+```
+
+You may have seen that the StringArgument's ID is blank, this is because it is not used and therefore can be any valid String. Null is not allowed as the constructor of the argument is checked for null and will throw a exception if found. 
+
+#### Flat Remaining arguments
+
+Flat remaining arguments works in the same way as the regular remaining arguments only it takes arguments that result in a collection, it then combines the result of the arguments into a single list. This is so when getting the result you don't end up with a return class type of `List<List<String>>>` where you then would need to loop though a loop of the results, flat remaining arguments would instead just return `List<String>`.
+
+#### Collected Remaining arguments
+
+Collected remaining arguments works in the same way as the regular remaining arguments only the results are collected using a Collector specified.
+
+##### Example
+
+Lets say you want the user to enter in the name of a town which can have spaces within it. A String argument won't work as it can only accept one argument, however we can use a CollectedRemainingArguments combined with the StringArgument to get all the remaining arguments as strings and then have them collected into a single String. 
+
+```java
+new CollectedRemainingArgument("town name", Collectors.joining(" "), new StringArgument(""));
+```
+
+If you don't know, the `Collectors.joining(" ")` collects the results and returns a String of the results with the provided String being the seperator. This argument is the magic that divides the normal RemainingArgument to the CollectedRemainingArgument 
+
 #### Mapped Argument 
 
 ```java
-new MappedArgument(CommandArgument<J> argument, Function<J, T> mapper);
+new MappedArgument<> (CommandArgument<J> argument, Function<J, T> mapper);
 ```
-If you require an argument to return a value similar to what it actually returns then you can use the Mapped argument which simply parses and suggests using the provided argument however then maps the parsed argument to the datatype that you require. This solves the issue of all values being the same with the Remaining Argument 
+If you require an argument to return a value similar to what it actually returns then you can use the Mapped argument which simply parses and suggests using the provided argument however then maps the parsed argument to the datatype that you require. This solves the issue of all values being the same with the Remaining Argument. 
+
+##### Example
+
+When it comes to mapped arguments, this is something you would see in the code, but not on the user facing side. So this example is code based. 
+
+Lets say you want to provide a remaining argument to the user, however the arguments you want to use, one returns a long while the other returns a integer. Due to the way Java handles generics, both cannot be used within RemainingArguments at the same time, not without mapping one of the values to the other type. 
+
+Due to the fact a int can be a long but a long may not be a int (depending on size of the number), we will map the int argument to a long. 
+
+```java
+CommandArgument<Integer> integerArgument;
+CommandArgument<Long> longArgument;
+
+new RemainingArguments("id", integerArgument, longArgument); //this wont work as the generics are not the same
+
+new RemainingArguments("id", new MappedArgument<>(integerArgument, (intValue) -> (long)intValue), longArgument); //now it will work as we have mapped the int to a long argument
+```
 
 #### ExactArgument 
 
 ```java
-new ExactArgument(String id);
+new ExactArgument (String id);
 new ExactArgument (String id, boolean caseSensitive, String... toMatch);
 ```
 
@@ -154,18 +218,18 @@ The Block Type argument has 3 different types of arguments depending on your use
 If you just want a single block type then its very simple. 
 
 ```java
- new BlockTypeArgument(String id);
+ new BlockTypeArgument (String id);
 ```
 
-However if your wanting multiple block types, then we would recommend BlockTypesArgument as this combines both the single BlockType argument (only for multiple entries) and block groups (which is below). 
+However if your wanting multiple block types, then we would recommend BlockTypesArgument as this combines both the single BlockType argument (only for multiple entries) and block groups (which is below). On the inner workings of this its actually a flat remaining arguments, with both the block group and block type arguments. With block type being mapped to a singleton collection and the blockgroups being mapped from a block group to a collection of blocktypes (using the examples above)
 
 ```java
-    new BlockTypesArgument(String id);
+    new BlockTypesArgument (String id);
 ```
 
-In Bukkit there are groups of materials, this is not actually part of Minecraft code, its just something Bukkit has added as they have the benefit of knowing all the materials. As Ships Core is designed for vanilla Minecraft but can run on a Forge server some blocks have been grouped together. We have allowed for implementation groups to be received too. To get a block group in command argument is very simple. It only accepts a single Block Group so it can be combined with the Remaining Arguments argument for multiple. 
+Due to the fact that minecraft removed the need for sub ids in 1.13 by providing all blocks that had sub Ids as primary IDs, such as in 1.12 the difference between Blue Wool and Red Wool was the subId, however in 1.13+ we now write them using the primary Id of BLUE_WOOL and RED_WOOL. This caused a problem whereby if you wanted to make a plugin that reacted to all wools the same, you would need to specify each wool block seperately. So they introduced Tags which grouped blocks, items, etc together. In Ships Core the grouped blocks are called BlockGroups
 
 ```java
-    new BlockGroupArgument(String id)
+    new BlockGroupArgument (String id)
 ```
 
